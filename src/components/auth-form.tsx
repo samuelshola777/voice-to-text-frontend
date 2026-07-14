@@ -22,6 +22,12 @@ export function AuthForm({ mode }: { mode: "register" | "login" }) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+
+    if (isRegister && /\s/.test(username)) {
+      setError("Username must not contain spaces.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       if (isRegister) {
@@ -46,7 +52,7 @@ export function AuthForm({ mode }: { mode: "register" | "login" }) {
       {error && <InlineAlert>{error}</InlineAlert>}
       {isRegister && (
         <label className="field-label">Username
-          <input className="input" value={username} onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={40} autoComplete="username" placeholder="Your name" required />
+          <input className="input" value={username} onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={40} pattern="^\S+$" title="Username must not contain spaces." autoComplete="username" placeholder="Your name" required />
         </label>
       )}
       <label className="field-label">Email address

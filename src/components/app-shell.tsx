@@ -9,6 +9,7 @@ import {
   Mic,
 } from "lucide-react";
 import { Brand } from "@/src/components/brand";
+import { ServiceStatus } from "@/src/components/service-status";
 import { useAuth } from "@/src/components/auth-provider";
 import type { ReactNode } from "react";
 
@@ -64,12 +65,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="app-body">
         <header className="app-header">
           <Brand compact />
-          <div className="user-chip">
-            <span className="avatar">{initials}</span>
-            <span className="user-details">
-              <strong>{user?.username}</strong>
-              <small>{user?.email}</small>
-            </span>
+          <div className="app-header-actions">
+            <ServiceStatus />
+            <div className="user-chip">
+              <span className="avatar">{initials}</span>
+              <span className="user-details">
+                <strong>{user?.username}</strong>
+                <small>{user?.email}</small>
+              </span>
+            </div>
           </div>
         </header>
         <main className="app-content">{children}</main>

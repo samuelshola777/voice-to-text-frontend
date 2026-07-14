@@ -35,6 +35,21 @@ export interface FileUploadResponse {
   usageType: "VOICE_NOTE";
 }
 
+export interface CreateNotePayload {
+  title: string;
+  audioFileId: string;
+  content: string;
+}
+
+export interface HealthResponse {
+  status: "UP" | string;
+  timestamp: string;
+}
+
+export interface KeepAliveResponse extends HealthResponse {
+  message: string;
+}
+
 export interface PageResponse<T> {
   content: T[];
   totalElements: number;

@@ -1,7 +1,10 @@
 import type {
   ApiErrorResponse,
   AuthResponse,
+  CreateNotePayload,
   FileUploadResponse,
+  HealthResponse,
+  KeepAliveResponse,
   Note,
   PageResponse,
 } from "@/src/types";
@@ -79,6 +82,14 @@ async function request<T>(
 }
 
 export const api = {
+  health() {
+    return request<HealthResponse>("/health");
+  },
+
+  keepAlive() {
+    return request<KeepAliveResponse>("/system/keep-alive");
+  },
+
   register(payload: { username: string; email: string; password: string }) {
     return request<AuthResponse>("/auth/register", {
       method: "POST",
@@ -94,11 +105,11 @@ export const api = {
   },
 
   listNotes(token: string, page = 0, size = 50) {
-    return request<PageResponse<Note>>(
-      `/notes?page=${page}&size=${size}`,
-      {},
-      token,
-    );
+    const query = new URLSearchParams({
+      page: String(Math.max(0, page)),
+      size: String(Math.min(Math.max(1, size), 50)),
+    });
+    return request<PageResponse<Note>>(`/notes?${query.toString()}`, {}, token);
   },
 
   getNote(token: string, noteId: string) {
@@ -123,12 +134,12 @@ export const api = {
     );
   },
 
-  createNote(token: string, title: string, audioUrl: string) {
+  createNote(token: string, payload: CreateNotePayload) {
     return request<Note>(
       "/notes",
       {
         method: "POST",
-        body: JSON.stringify({ title, audioUrl }),
+        body: JSON.stringify(payload),
       },
       token,
     );
@@ -156,7 +167,12 @@ export const api = {
 };
 
 export function getErrorMessage(error: unknown): string {
-  if (error instanceof ApiClientError) return error.message;
+  if (error instanceof ApiClientError) {
+    const fieldMessages = Object.entries(error.fieldErrors)
+      .map(([field, message]) => `${field}: ${message}`)
+      .join("; ");
+    return fieldMessages ? `${error.message}: ${fieldMessages}` : error.message;
+  }
   if (error instanceof Error) return error.message;
   return "Something went wrong. Please try again.";
 }

@@ -6,14 +6,14 @@ import { ArrowLeft, Check, Copy, Save, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/src/components/auth-provider";
 import { InlineAlert, Modal, Spinner } from "@/src/components/ui";
-import { api, getErrorMessage } from "@/src/lib/api";
+import { ApiClientError, api, getErrorMessage } from "@/src/lib/api";
 import { formatDate } from "@/src/lib/format";
 import type { Note } from "@/src/types";
 
 export default function NoteDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
   const [note, setNote] = useState<Note | null>(null);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -32,11 +32,16 @@ export default function NoteDetailPage() {
       setTitle(response.title);
       setContent(response.content);
     } catch (requestError) {
+      if (requestError instanceof ApiClientError && requestError.status === 401) {
+        logout();
+        router.replace(`/login?next=${encodeURIComponent(`/notes/${params.id}`)}`);
+        return;
+      }
       setError(getErrorMessage(requestError));
     } finally {
       setLoading(false);
     }
-  }, [token, params.id]);
+  }, [token, params.id, logout, router]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadNote(), 0);
@@ -60,6 +65,11 @@ export default function NoteDetailPage() {
       setSuccess("Changes saved");
       window.setTimeout(() => setSuccess(""), 2500);
     } catch (requestError) {
+      if (requestError instanceof ApiClientError && requestError.status === 401) {
+        logout();
+        router.replace(`/login?next=${encodeURIComponent(`/notes/${note.id}`)}`);
+        return;
+      }
       setError(getErrorMessage(requestError));
     } finally {
       setSaving(false);
@@ -74,6 +84,11 @@ export default function NoteDetailPage() {
       await api.deleteNote(token, note.id);
       router.replace("/notes");
     } catch (requestError) {
+      if (requestError instanceof ApiClientError && requestError.status === 401) {
+        logout();
+        router.replace(`/login?next=${encodeURIComponent(`/notes/${note.id}`)}`);
+        return;
+      }
       setDeleteOpen(false);
       setError(getErrorMessage(requestError));
       setDeleting(false);
