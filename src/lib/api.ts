@@ -1,0 +1,162 @@
+import type {
+  ApiErrorResponse,
+  AuthResponse,
+  FileUploadResponse,
+  Note,
+  PageResponse,
+} from "@/src/types";
+
+const configuredBaseUrl =
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080/api/v1";
+
+const API_BASE_URL = configuredBaseUrl.replace(/\/$/, "");
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly fieldErrors: Record<string, string>;
+
+  constructor(
+    message: string,
+    status: number,
+    fieldErrors: Record<string, string> = {},
+  ) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+async function parseResponse<T>(response: Response): Promise<T> {
+  if (response.ok) {
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    return (await response.json()) as T;
+  }
+
+  let body: ApiErrorResponse = {};
+  try {
+    body = (await response.json()) as ApiErrorResponse;
+  } catch {
+    body = {};
+  }
+
+  throw new ApiClientError(
+    body.message ?? "The request could not be completed.",
+    response.status,
+    body.fieldErrors ?? {},
+  );
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string,
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiClientError(
+      "Unable to reach the server. Check that the backend is running.",
+      0,
+    );
+  }
+  return parseResponse<T>(response);
+}
+
+export const api = {
+  register(payload: { username: string; email: string; password: string }) {
+    return request<AuthResponse>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  login(payload: { email: string; password: string }) {
+    return request<AuthResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listNotes(token: string, page = 0, size = 50) {
+    return request<PageResponse<Note>>(
+      `/notes?page=${page}&size=${size}`,
+      {},
+      token,
+    );
+  },
+
+  getNote(token: string, noteId: string) {
+    return request<Note>(`/notes/${encodeURIComponent(noteId)}`, {}, token);
+  },
+
+  uploadAudio(token: string, audio: File) {
+    const formData = new FormData();
+    formData.append("file", audio);
+    return request<FileUploadResponse>(
+      "/files/upload",
+      { method: "POST", body: formData },
+      token,
+    );
+  },
+
+  deletePendingUpload(token: string, fileId: string) {
+    return request<void>(
+      `/files/${encodeURIComponent(fileId)}`,
+      { method: "DELETE" },
+      token,
+    );
+  },
+
+  createNote(token: string, title: string, audioUrl: string) {
+    return request<Note>(
+      "/notes",
+      {
+        method: "POST",
+        body: JSON.stringify({ title, audioUrl }),
+      },
+      token,
+    );
+  },
+
+  updateNote(
+    token: string,
+    noteId: string,
+    payload: { title: string; content: string },
+  ) {
+    return request<Note>(
+      `/notes/${encodeURIComponent(noteId)}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+      token,
+    );
+  },
+
+  deleteNote(token: string, noteId: string) {
+    return request<void>(
+      `/notes/${encodeURIComponent(noteId)}`,
+      { method: "DELETE" },
+      token,
+    );
+  },
+};
+
+export function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiClientError) return error.message;
+  if (error instanceof Error) return error.message;
+  return "Something went wrong. Please try again.";
+}
