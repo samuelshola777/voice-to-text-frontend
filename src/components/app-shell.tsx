@@ -5,15 +5,19 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   CircleHelp,
   LayoutDashboard,
+  LogIn,
   LogOut,
   Mic,
+  ShieldAlert,
+  UserPlus,
 } from "lucide-react";
 import { Brand } from "@/src/components/brand";
 import { ServiceStatus } from "@/src/components/service-status";
+import { ThemeToggle } from "@/src/components/theme-toggle";
 import { useAuth } from "@/src/components/auth-provider";
 import type { ReactNode } from "react";
 
-const navigation = [
+const baseNavigation = [
   { href: "/notes", label: "My notes", icon: LayoutDashboard, exact: true },
   { href: "/notes/new", label: "New recording", icon: Mic, exact: false },
   { href: "/about", label: "How it works", icon: CircleHelp, exact: false },
@@ -22,7 +26,7 @@ const navigation = [
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
 
   function isActive(href: string, exact: boolean) {
     return exact ? pathname === href : pathname.startsWith(href);
@@ -33,12 +37,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     router.replace("/");
   }
 
-  const initials = user?.username
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase() || "U";
+  const initials =
+    user?.username
+      .split(/\s+/)
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "G";
+
+  const navigation = [
+    ...baseNavigation,
+    ...(user?.role === "ROLE_ADMIN"
+      ? [{ href: "/admin", label: "Admin Portal", icon: ShieldAlert, exact: false }]
+      : []),
+  ];
 
   return (
     <div className="app-shell">
@@ -56,24 +68,43 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
-        <button type="button" className="sidebar-link logout-link" onClick={handleLogout}>
-          <LogOut aria-hidden="true" />
-          <span>Log out</span>
-        </button>
+        {isAuthenticated ? (
+          <button type="button" className="sidebar-link logout-link" onClick={handleLogout}>
+            <LogOut aria-hidden="true" />
+            <span>Log out</span>
+          </button>
+        ) : (
+          <Link href="/login" className="sidebar-link logout-link">
+            <LogIn aria-hidden="true" />
+            <span>Log in</span>
+          </Link>
+        )}
       </aside>
 
       <div className="app-body">
         <header className="app-header">
           <Brand compact />
           <div className="app-header-actions">
+            <ThemeToggle />
             <ServiceStatus />
-            <div className="user-chip">
-              <span className="avatar">{initials}</span>
-              <span className="user-details">
-                <strong>{user?.username}</strong>
-                <small>{user?.email}</small>
-              </span>
-            </div>
+            {isAuthenticated ? (
+              <div className="user-chip">
+                <span className="avatar">{initials}</span>
+                <span className="user-details">
+                  <strong>{user?.username}</strong>
+                  <small>{user?.email}</small>
+                </span>
+              </div>
+            ) : (
+              <div className="guest-nav-actions" style={{ display: "flex", gap: "0.5rem" }}>
+                <Link href="/login" className="button button-secondary">
+                  <LogIn aria-hidden="true" /> Log in
+                </Link>
+                <Link href="/register" className="button button-primary">
+                  <UserPlus aria-hidden="true" /> Create account
+                </Link>
+              </div>
+            )}
           </div>
         </header>
         <main className="app-content">{children}</main>
@@ -88,11 +119,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>{label === "New recording" ? "Record" : label === "How it works" ? "About" : "Notes"}</span>
             </Link>
           ))}
-          <button type="button" className="mobile-nav-link" onClick={handleLogout}>
-            <LogOut aria-hidden="true" /><span>Log out</span>
-          </button>
+          {isAuthenticated ? (
+            <button type="button" className="mobile-nav-link" onClick={handleLogout}>
+              <LogOut aria-hidden="true" /><span>Log out</span>
+            </button>
+          ) : (
+            <Link href="/login" className="mobile-nav-link">
+              <LogIn aria-hidden="true" /><span>Log in</span>
+            </Link>
+          )}
         </nav>
       </div>
     </div>
   );
 }
+

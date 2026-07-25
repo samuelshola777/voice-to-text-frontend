@@ -32,10 +32,15 @@ export function AuthForm({ mode }: { mode: "register" | "login" }) {
     try {
       if (isRegister) {
         await register({ username: username.trim(), email: email.trim(), password });
+        router.replace("/notes");
       } else {
-        await login({ email: email.trim(), password });
+        const loggedUser = await login({ email: email.trim(), password });
+        if (loggedUser?.role === "ROLE_ADMIN") {
+          router.replace("/admin");
+        } else {
+          router.replace("/notes");
+        }
       }
-      router.replace("/notes");
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {

@@ -2,13 +2,18 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Check, Copy, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Save, Share2, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/src/components/auth-provider";
 import { InlineAlert, Modal, Spinner } from "@/src/components/ui";
+import { AiInsightsDrawer } from "@/src/components/ai-insights-drawer";
+import { ExportShareModal } from "@/src/components/export-share-modal";
 import { ApiClientError, api, getErrorMessage } from "@/src/lib/api";
 import { formatDate } from "@/src/lib/format";
 import type { Note } from "@/src/types";
+
+import { TextToSpeech } from "@/src/components/text-to-speech";
+import { ProtectedRoute } from "@/src/components/protected-route";
 
 export default function NoteDetailPage() {
   const params = useParams<{ id: string }>();
@@ -21,6 +26,8 @@ export default function NoteDetailPage() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -114,21 +121,37 @@ export default function NoteDetailPage() {
   const changed = title.trim() !== note.title || content.trim() !== note.content;
 
   return (
-    <div className="note-detail-page">
-      <Link href="/notes" className="back-link"><ArrowLeft aria-hidden="true" /> All notes</Link>
-      <header className="note-detail-header">
-        <div><span className="status-tag"><Check aria-hidden="true" /> Transcribed</span><input className="note-title-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} aria-label="Note title" /><p>Created {formatDate(note.createdAt)}</p></div>
-        {success && <span className="success-message"><Check aria-hidden="true" /> {success}</span>}
-      </header>
-      {error && <InlineAlert>{error}</InlineAlert>}
+    <ProtectedRoute>
+      <div className="note-detail-page">
+        <Link href="/notes" className="back-link"><ArrowLeft aria-hidden="true" /> All notes</Link>
+        <header className="note-detail-header">
+          <div><span className="status-tag"><Check aria-hidden="true" /> Transcribed</span><input className="note-title-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} aria-label="Note title" /><p>Created {formatDate(note.createdAt)}</p></div>
+          {success && <span className="success-message"><Check aria-hidden="true" /> {success}</span>}
+        </header>
+        {error && <InlineAlert>{error}</InlineAlert>}
 
-      <section className="note-audio-section"><div><strong>Original recording</strong><small>{note.originalFilename}</small></div><audio src={note.audioUrl} controls preload="metadata">Your browser does not support audio playback.</audio></section>
+        <section className="note-audio-section"><div><strong>Original recording</strong><small>{note.originalFilename}</small></div><audio src={note.audioUrl} controls preload="metadata">Your browser does not support audio playback.</audio></section>
 
-      <section className="transcript-section"><div className="section-heading"><div><h2>Transcript</h2><p>Edit the generated text if anything needs correcting.</p></div><button type="button" className="button button-secondary" onClick={() => void copyTranscript()}><Copy aria-hidden="true" /> Copy text</button></div><textarea className="transcript-editor" value={content} onChange={(event) => setContent(event.target.value)} aria-label="Note transcript" /></section>
+        <section className="transcript-section">
+          <div className="section-heading">
+            <div><h2>Transcript</h2><p>Edit the generated text or use AI tools to format and translate.</p></div>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              <TextToSpeech text={content} buttonSize="small" />
+              <button type="button" className="button button-primary" onClick={() => setAiDrawerOpen(true)}><Sparkles aria-hidden="true" /> AI Tools</button>
+              <button type="button" className="button button-secondary" onClick={() => setExportModalOpen(true)}><Share2 aria-hidden="true" /> Share & Export</button>
+              <button type="button" className="button button-secondary" onClick={() => void copyTranscript()}><Copy aria-hidden="true" /> Copy text</button>
+            </div>
+          </div>
+          <textarea className="transcript-editor" value={content} onChange={(event) => setContent(event.target.value)} aria-label="Note transcript" />
+        </section>
 
-      <div className="note-detail-actions"><button type="button" className="button button-danger-ghost" onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /> Delete note</button><button type="button" className="button button-primary" disabled={!changed || saving} onClick={() => void saveChanges()}>{saving ? <Spinner size="small" /> : <Save aria-hidden="true" />}{saving ? "Saving…" : "Save changes"}</button></div>
+        <div className="note-detail-actions"><button type="button" className="button button-danger-ghost" onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /> Delete note</button><button type="button" className="button button-primary" disabled={!changed || saving} onClick={() => void saveChanges()}>{saving ? <Spinner size="small" /> : <Save aria-hidden="true" />}{saving ? "Saving…" : "Save changes"}</button></div>
 
-      <Modal open={deleteOpen} title="Delete this note?" onClose={() => !deleting && setDeleteOpen(false)} actions={<><button type="button" className="button button-secondary" disabled={deleting} onClick={() => setDeleteOpen(false)}>Cancel</button><button type="button" className="button button-danger" disabled={deleting} onClick={() => void deleteNote()}>{deleting && <Spinner size="small" />}{deleting ? "Deleting…" : "Delete permanently"}</button></>}><p>This removes both the transcript and original audio. This action cannot be undone.</p></Modal>
-    </div>
+        <Modal open={deleteOpen} title="Delete this note?" onClose={() => !deleting && setDeleteOpen(false)} actions={<><button type="button" className="button button-secondary" disabled={deleting} onClick={() => setDeleteOpen(false)}>Cancel</button><button type="button" className="button button-danger" disabled={deleting} onClick={() => void deleteNote()}>{deleting && <Spinner size="small" />}{deleting ? "Deleting…" : "Delete permanently"}</button></>}><p>This removes both the transcript and original audio. This action cannot be undone.</p></Modal>
+
+        <AiInsightsDrawer open={aiDrawerOpen} onClose={() => setAiDrawerOpen(false)} transcript={content} onApplyTranscript={(newText) => setContent(newText)} />
+        <ExportShareModal open={exportModalOpen} onClose={() => setExportModalOpen(false)} title={title} transcript={content} />
+      </div>
+    </ProtectedRoute>
   );
 }

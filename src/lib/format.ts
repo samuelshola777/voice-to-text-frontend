@@ -28,3 +28,10 @@ export function transcriptPreview(content: string, length = 150): string {
   const clean = content.replace(/\s+/g, " ").trim();
   return clean.length > length ? `${clean.slice(0, length).trim()}…` : clean;
 }
+
+export function formatFileSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(1024));
+  return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
+}

@@ -29,8 +29,8 @@ interface AuthContextValue {
     username: string;
     email: string;
     password: string;
-  }) => Promise<void>;
-  login: (payload: { email: string; password: string }) => Promise<void>;
+  }) => Promise<User>;
+  login: (payload: { email: string; password: string }) => Promise<User>;
   logout: () => void;
 }
 
@@ -76,7 +76,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(
     async (payload: { username: string; email: string; password: string }) => {
       const response = await api.register(payload);
-      setAuth(persistAuth(response));
+      const stored = persistAuth(response);
+      setAuth(stored);
+      return stored.user;
     },
     [],
   );
@@ -84,7 +86,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (payload: { email: string; password: string }) => {
       const response = await api.login(payload);
-      setAuth(persistAuth(response));
+      const stored = persistAuth(response);
+      setAuth(stored);
+      return stored.user;
     },
     [],
   );

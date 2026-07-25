@@ -3,6 +3,7 @@ export interface User {
   username: string;
   email: string;
   createdAt: string;
+  role?: string;
 }
 
 export interface AuthResponse {
@@ -33,11 +34,12 @@ export interface FileUploadResponse {
   fileSizeBytes: number;
   category: "AUDIO";
   usageType: "VOICE_NOTE";
+  transcript?: string;
 }
 
 export interface CreateNotePayload {
   title: string;
-  audioFileId: string;
+  audioFileId?: string;
   content: string;
 }
 
@@ -67,4 +69,32 @@ export interface ApiErrorResponse {
   message?: string;
   path?: string;
   fieldErrors?: Record<string, string>;
+}
+
+export interface AdminStats {
+  totalUsers: number;
+  totalNotes: number;
+  totalFiles: number;
+  totalStorageBytes: number;
+}
+
+export interface AdminUserItem {
+  id: string;
+  username: string;
+  email: string;
+  role: string;
+  createdAt: string;
+  noteCount: number;
+}
+
+export interface AdminNoteItem {
+  id: string;
+  title: string;
+  content: string;
+  audioUrl: string;
+  originalFilename: string;
+  createdAt: string;
+  userId: string;
+  ownerUsername: string;
+  ownerEmail: string;
 }

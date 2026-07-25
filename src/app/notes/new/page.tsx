@@ -4,16 +4,35 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Bookmark,
+  Check,
+  Copy,
   FileAudio,
+  History,
+  LogIn,
   Mic,
   Pause,
+  PencilLine,
   RotateCcw,
+  Share2,
+  Sparkles,
   Square,
+  Trash2,
   Upload,
+  UserPlus,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useAuth } from "@/src/components/auth-provider";
-import { InlineAlert, Spinner } from "@/src/components/ui";
+import { InlineAlert, Modal, Spinner } from "@/src/components/ui";
+import { AiInsightsDrawer } from "@/src/components/ai-insights-drawer";
+import { ExportShareModal } from "@/src/components/export-share-modal";
+import { TextToSpeech } from "@/src/components/text-to-speech";
+import {
+  deleteGuestDraft,
+  getGuestDrafts,
+  saveGuestDraft,
+  type GuestDraft,
+} from "@/src/lib/draft-storage";
 import { Waveform } from "@/src/components/waveform";
 import { ApiClientError, api, getErrorMessage } from "@/src/lib/api";
 import { formatTimer } from "@/src/lib/format";
@@ -97,7 +116,7 @@ export default function NewNotePage() {
   const finalTranscriptRef = useRef("");
   const saveInFlightRef = useRef(false);
 
-  const [mode, setMode] = useState<"record" | "upload">("record");
+  const [mode, setMode] = useState<"record" | "upload" | "type">("record");
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState(
     process.env.NEXT_PUBLIC_SPEECH_RECOGNITION_LANG ?? "en-US",
@@ -116,6 +135,60 @@ export default function NewNotePage() {
     useState<FileUploadResponse | null>(null);
   const [error, setError] = useState("");
   const [saveStage, setSaveStage] = useState<SaveStage | "idle">("idle");
+  const [copySuccess, setCopySuccess] = useState(false);
+  const [guestPromptOpen, setGuestPromptOpen] = useState(false);
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [guestDrafts, setGuestDrafts] = useState<GuestDraft[]>([]);
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setGuestDrafts(getGuestDrafts());
+  }, []);
+
+  // Auto-save draft as user edits title or transcript
+  useEffect(() => {
+    if (!title.trim() && !transcript.trim()) return;
+    const timer = window.setTimeout(() => {
+      const saved = saveGuestDraft({
+        id: activeDraftId || undefined,
+        title: title || "Untitled Guest Recording",
+        transcript,
+        language,
+      });
+      if (saved) {
+        if (!activeDraftId) setActiveDraftId(saved.id);
+        setGuestDrafts(getGuestDrafts());
+      }
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [title, transcript, language, activeDraftId]);
+
+  function restoreDraft(draft: GuestDraft) {
+    setActiveDraftId(draft.id);
+    setTitle(draft.title);
+    updateTranscript(draft.transcript);
+    if (draft.language) setLanguage(draft.language);
+    setRecognitionMessage(`Restored saved guest draft: "${draft.title}"`);
+  }
+
+  function handleRemoveDraft(e: React.MouseEvent, id: string) {
+    e.stopPropagation();
+    deleteGuestDraft(id);
+    if (activeDraftId === id) setActiveDraftId(null);
+    setGuestDrafts(getGuestDrafts());
+  }
+
+  async function copyTranscriptToClipboard() {
+    if (!transcript.trim()) return;
+    try {
+      await navigator.clipboard.writeText(transcript);
+      setCopySuccess(true);
+      window.setTimeout(() => setCopySuccess(false), 2500);
+    } catch {
+      setError("The transcript could not be copied automatically. Select and copy the text manually.");
+    }
+  }
 
   useEffect(() => {
     const detectionTimer = window.setTimeout(() => {
@@ -339,12 +412,20 @@ export default function NewNotePage() {
       setSeconds(0);
       chunksRef.current = [];
 
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+          sampleRate: 48000,
+        },
+      });
       streamRef.current = stream;
       const mimeType = selectSupportedMimeType(MediaRecorder);
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
+      const recorderOptions: MediaRecorderOptions = { audioBitsPerSecond: 128000 };
+      if (mimeType) recorderOptions.mimeType = mimeType;
+      const recorder = new MediaRecorder(stream, recorderOptions);
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (event) => {
@@ -455,15 +536,33 @@ export default function NewNotePage() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
-  function changeMode(nextMode: "record" | "upload") {
+  function changeMode(nextMode: "record" | "upload" | "type") {
     if (nextMode === mode) return;
     discardAudio();
     setMode(nextMode);
   }
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (file) setSelectedFile(file, true);
+    if (!file) return;
+    setSelectedFile(file, true);
+
+    if (token) {
+      setSaveStage("uploading");
+      setError("");
+      try {
+        const uploadResp = await api.uploadAudio(token, file);
+        setUploadedFile(uploadResp);
+        if (uploadResp.transcript) {
+          updateTranscript(uploadResp.transcript);
+          setRecognitionMessage("Audio file transcribed with Groq Whisper AI.");
+        }
+      } catch {
+        // Will retry upon clicking save
+      } finally {
+        setSaveStage("idle");
+      }
+    }
   }
 
   function updateTranscript(value: string) {
@@ -484,8 +583,12 @@ export default function NewNotePage() {
       setError("Enter or record a transcript before saving.");
       return;
     }
-    if (!audioFile || !token) {
+    if (!audioFile) {
       setError("Record or upload an audio file first.");
+      return;
+    }
+    if (!token) {
+      setGuestPromptOpen(true);
       return;
     }
     if (
@@ -562,7 +665,11 @@ export default function NewNotePage() {
               ? "Transcript ready"
               : "Waiting";
   const canSave =
-    hasAudio && Boolean(title.trim()) && Boolean(transcript.trim()) && !isCapturing && !isBusy;
+    Boolean(title.trim()) &&
+    Boolean(transcript.trim()) &&
+    (mode === "type" || hasAudio) &&
+    !isCapturing &&
+    !isBusy;
 
   return (
     <div className="new-note-page">
@@ -574,6 +681,63 @@ export default function NewNotePage() {
         <h1>What would you like to capture?</h1>
         <p>Record with live browser transcription or upload audio and enter its transcript.</p>
       </header>
+
+      {guestDrafts.length > 0 && (
+        <section
+          className="guest-drafts-banner"
+          style={{
+            background: "var(--surface-soft)",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius-md)",
+            padding: "1rem 1.25rem",
+            marginBottom: "1.5rem",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.75rem" }}>
+            <History aria-hidden="true" size={18} />
+            <strong style={{ fontSize: "0.95rem" }}>Saved Local Drafts (Come Back Anytime)</strong>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+            {guestDrafts.map((d) => (
+              <div
+                key={d.id}
+                onClick={() => restoreDraft(d)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  padding: "0.4rem 0.75rem",
+                  borderRadius: "var(--radius-sm)",
+                  background: activeDraftId === d.id ? "var(--primary-soft)" : "var(--surface)",
+                  border: activeDraftId === d.id ? "1.5px solid var(--primary)" : "1px solid var(--border)",
+                  cursor: "pointer",
+                  fontSize: "0.85rem",
+                  fontWeight: 500,
+                }}
+              >
+                <Bookmark aria-hidden="true" size={14} />
+                <span>{d.title || "Untitled Draft"}</span>
+                <button
+                  type="button"
+                  onClick={(e) => handleRemoveDraft(e, d.id)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    cursor: "pointer",
+                    color: "var(--text-muted)",
+                    display: "inline-flex",
+                    alignItems: "center",
+                  }}
+                  title="Remove draft"
+                >
+                  <Trash2 aria-hidden="true" size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="mode-tabs" role="tablist" aria-label="Audio source">
         <button
@@ -595,6 +759,16 @@ export default function NewNotePage() {
           disabled={isBusy}
         >
           <Upload aria-hidden="true" /> Upload audio
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === "type"}
+          className={mode === "type" ? "active" : ""}
+          onClick={() => changeMode("type")}
+          disabled={isBusy}
+        >
+          <PencilLine aria-hidden="true" /> Type note
         </button>
       </div>
 
@@ -772,11 +946,45 @@ export default function NewNotePage() {
           </audio>
         )}
 
-        <label className="field-label transcript-input-label" htmlFor="new-note-transcript">
-          Transcript
-          <textarea
-            id="new-note-transcript"
-            className="new-note-transcript"
+        <div className="transcript-header-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem", marginTop: "1.5rem" }}>
+          <label className="field-label transcript-input-label" htmlFor="new-note-transcript" style={{ margin: 0 }}>
+            Transcript
+          </label>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <TextToSpeech text={transcript} buttonSize="small" />
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => setAiDrawerOpen(true)}
+              disabled={!transcript.trim()}
+              style={{ padding: "0.375rem 0.75rem", fontSize: "0.875rem" }}
+            >
+              <Sparkles aria-hidden="true" /> AI Tools
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setExportModalOpen(true)}
+              disabled={!transcript.trim()}
+              style={{ padding: "0.375rem 0.75rem", fontSize: "0.875rem" }}
+            >
+              <Share2 aria-hidden="true" /> Export & Share
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => void copyTranscriptToClipboard()}
+              disabled={!transcript.trim()}
+              style={{ padding: "0.375rem 0.75rem", fontSize: "0.875rem" }}
+            >
+              {copySuccess ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              {copySuccess ? "Copied!" : "Copy transcript"}
+            </button>
+          </div>
+        </div>
+        <textarea
+          id="new-note-transcript"
+          className="new-note-transcript"
             value={transcript}
             onChange={(event) => updateTranscript(event.target.value)}
             maxLength={MAX_TRANSCRIPT_LENGTH}
@@ -790,15 +998,14 @@ export default function NewNotePage() {
                 : "Your final live transcript will appear here while recording…"
             }
           />
-          <span className="transcript-meta">
-            <small id="transcript-help">
-              {isCapturing
-                ? "Stop recording before editing."
-                : "Review and correct the text before saving."}
-            </small>
-            <small id="transcript-count">{transcript.length.toLocaleString()} / {MAX_TRANSCRIPT_LENGTH.toLocaleString()}</small>
-          </span>
-        </label>
+        <span className="transcript-meta">
+          <small id="transcript-help">
+            {isCapturing
+              ? "Stop recording before editing."
+              : "Review and correct the text before saving."}
+          </small>
+          <small id="transcript-count">{transcript.length.toLocaleString()} / {MAX_TRANSCRIPT_LENGTH.toLocaleString()}</small>
+        </span>
 
         {uploadedFile && !isBusy && (
           <p className="retry-note" role="status">
@@ -832,6 +1039,53 @@ export default function NewNotePage() {
           </button>
         </div>
       </section>
+
+      <Modal
+        open={guestPromptOpen}
+        title="Save this note to your account"
+        onClose={() => setGuestPromptOpen(false)}
+        actions={
+          <>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setGuestPromptOpen(false)}
+            >
+              Cancel
+            </button>
+            <Link
+              href={`/login?next=${encodeURIComponent("/notes/new")}`}
+              className="button button-secondary"
+            >
+              <LogIn aria-hidden="true" /> Log in
+            </Link>
+            <Link
+              href={`/register?next=${encodeURIComponent("/notes/new")}`}
+              className="button button-primary"
+            >
+              <UserPlus aria-hidden="true" /> Create account
+            </Link>
+          </>
+        }
+      >
+        <p>
+          You are currently using VoxNote in guest mode. Log in or create a free account to save this note and audio to your library permanently.
+        </p>
+      </Modal>
+
+      <AiInsightsDrawer
+        open={aiDrawerOpen}
+        onClose={() => setAiDrawerOpen(false)}
+        transcript={transcript}
+        onApplyTranscript={(newText) => updateTranscript(newText)}
+      />
+
+      <ExportShareModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        title={title}
+        transcript={transcript}
+      />
     </div>
   );
 }

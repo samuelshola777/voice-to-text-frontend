@@ -164,6 +164,46 @@ export const api = {
       token,
     );
   },
+
+  aiSummarize(text: string) {
+    return request<{ result: string }>("/ai/summarize", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    });
+  },
+
+  aiTranslate(text: string, targetLanguage: string) {
+    return request<{ result: string }>("/ai/translate", {
+      method: "POST",
+      body: JSON.stringify({ text, targetLanguage }),
+    });
+  },
+
+  aiFormatTemplate(text: string, templateType: string) {
+    return request<{ result: string }>("/ai/format-template", {
+      method: "POST",
+      body: JSON.stringify({ text, templateType }),
+    });
+  },
+
+  aiAsk(text: string, question: string) {
+    return request<{ result: string }>("/ai/ask", {
+      method: "POST",
+      body: JSON.stringify({ text, question }),
+    });
+  },
+
+  adminGetStats() {
+    return request<import("@/src/types").AdminStats>("/admin/stats");
+  },
+
+  adminGetUsers() {
+    return request<import("@/src/types").AdminUserItem[]>("/admin/users");
+  },
+
+  adminGetNotes() {
+    return request<import("@/src/types").AdminNoteItem[]>("/admin/notes");
+  },
 };
 
 export function getErrorMessage(error: unknown): string {
