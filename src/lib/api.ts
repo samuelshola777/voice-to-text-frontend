@@ -12,7 +12,10 @@ import type {
 const configuredBaseUrl =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080/api/v1";
 
-const API_BASE_URL = configuredBaseUrl.replace(/\/$/, "");
+const rawBaseUrl = configuredBaseUrl.replace(/\/$/, "");
+const API_BASE_URL = rawBaseUrl.endsWith("/api/v1")
+  ? rawBaseUrl
+  : `${rawBaseUrl}/api/v1`;
 
 export class ApiClientError extends Error {
   readonly status: number;
@@ -190,6 +193,13 @@ export const api = {
     return request<{ result: string }>("/ai/ask", {
       method: "POST",
       body: JSON.stringify({ text, question }),
+    });
+  },
+
+  aiAnalyzeMusic(text: string) {
+    return request<{ result: string }>("/ai/analyze-music", {
+      method: "POST",
+      body: JSON.stringify({ text }),
     });
   },
 

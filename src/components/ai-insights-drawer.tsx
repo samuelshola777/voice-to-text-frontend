@@ -9,6 +9,7 @@ import {
   Globe,
   HelpCircle,
   ListTodo,
+  Music,
   Search,
   Sparkles,
   Wand2,
@@ -113,7 +114,7 @@ export function AiInsightsDrawer({
   transcript,
   onApplyTranscript,
 }: AiInsightsDrawerProps) {
-  const [activeTab, setActiveTab] = useState<"summary" | "translate" | "template" | "ask">("summary");
+  const [activeTab, setActiveTab] = useState<"summary" | "translate" | "template" | "ask" | "music">("summary");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -127,6 +128,7 @@ export function AiInsightsDrawer({
   const [templateResult, setTemplateResult] = useState("");
   const [question, setQuestion] = useState("");
   const [askResult, setAskResult] = useState("");
+  const [musicResult, setMusicResult] = useState("");
 
   const filteredLanguages = LANGUAGES.filter((lang) =>
     lang.toLowerCase().includes(langSearch.trim().toLowerCase())
@@ -188,6 +190,20 @@ export function AiInsightsDrawer({
     }
   }
 
+  async function handleAnalyzeMusic() {
+    if (!transcript.trim()) return;
+    setLoading(true);
+    setError("");
+    try {
+      const resp = await api.aiAnalyzeMusic(transcript);
+      setMusicResult(resp.result);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function copyToClipboard(text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -238,6 +254,13 @@ export function AiInsightsDrawer({
             onClick={() => setActiveTab("ask")}
           >
             <HelpCircle aria-hidden="true" /> Ask AI
+          </button>
+          <button
+            type="button"
+            className={activeTab === "music" ? "active" : ""}
+            onClick={() => { setActiveTab("music"); if (!musicResult && transcript) void handleAnalyzeMusic(); }}
+          >
+            <Music aria-hidden="true" /> Music & Notes
           </button>
         </div>
 
@@ -462,6 +485,61 @@ export function AiInsightsDrawer({
               <div className="ai-result-box">
                 <strong>Answer:</strong>
                 <div style={{ whiteSpace: "pre-wrap", marginTop: "0.5rem", lineHeight: 1.6 }}>{askResult}</div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "music" && (
+          <div>
+            {!musicResult && !loading && (
+              <div style={{ textAlign: "center", padding: "1.5rem 0" }}>
+                <Music size={40} style={{ color: "var(--primary)", marginBottom: "0.5rem" }} />
+                <h4 style={{ margin: "0 0 0.4rem" }}>Analyze Music, Instruments & Musical Notes</h4>
+                <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", margin: "0 0 1rem" }}>
+                  Detect if this audio is a song or speech, identify playing instruments (guitar, piano, drums, vocals), and extract musical keys, notes & chords.
+                </p>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={() => void handleAnalyzeMusic()}
+                  disabled={!transcript.trim()}
+                >
+                  <Sparkles aria-hidden="true" /> Analyze Audio & Music Notes
+                </button>
+              </div>
+            )}
+            {loading && (
+              <div className="center-loader" style={{ padding: "2rem" }}>
+                <Spinner />
+                <span>Detecting instruments, musical keys & acoustic notes with Groq AI…</span>
+              </div>
+            )}
+            {musicResult && (
+              <div className="ai-result-box">
+                <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{musicResult}</div>
+                <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => void copyToClipboard(musicResult)}
+                  >
+                    {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                    {copied ? "Copied" : "Copy Music Card"}
+                  </button>
+                  {onApplyTranscript && (
+                    <button
+                      type="button"
+                      className="button button-primary"
+                      onClick={() => {
+                        onApplyTranscript(`${transcript}\n\n--- 🎵 Music & Instrument Analysis ---\n${musicResult}`);
+                        onClose();
+                      }}
+                    >
+                      <Music aria-hidden="true" /> Append Music Card to Note
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>

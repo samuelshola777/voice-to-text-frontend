@@ -437,7 +437,7 @@ export default function NewNotePage() {
           "Audio recording stopped unexpectedly. Try recording again or upload an audio file.",
         );
       };
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         const finalType = recorder.mimeType || mimeType || "audio/webm";
         const blob = new Blob(chunksRef.current, { type: finalType });
         mediaRecorderRef.current = null;
@@ -455,6 +455,23 @@ export default function NewNotePage() {
           { type: finalType },
         );
         setSelectedFile(file, false);
+
+        if (token) {
+          setSaveStage("uploading");
+          setRecognitionMessage("✨ Processing audio with Groq Whisper AI for lyrics & speech extraction...");
+          try {
+            const uploadResp = await api.uploadAudio(token, file);
+            setUploadedFile(uploadResp);
+            if (uploadResp.transcript) {
+              updateTranscript(uploadResp.transcript);
+              setRecognitionMessage("✅ High-accuracy AI transcription & song lyrics extracted with Groq Whisper AI.");
+            }
+          } catch {
+            // Will retry upon save
+          } finally {
+            setSaveStage("idle");
+          }
+        }
       };
 
       recorder.start(1000);
