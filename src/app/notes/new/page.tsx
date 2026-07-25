@@ -8,6 +8,7 @@ import {
   Check,
   Copy,
   FileAudio,
+  Globe,
   History,
   LogIn,
   Mic,
@@ -955,6 +956,15 @@ export default function NewNotePage() {
             <button
               type="button"
               className="button button-primary"
+              onClick={() => setAiDrawerOpen(true)}
+              disabled={!transcript.trim()}
+              style={{ padding: "0.375rem 0.75rem", fontSize: "0.875rem" }}
+            >
+              <Globe aria-hidden="true" /> Translate & Keep Both
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
               onClick={() => setAiDrawerOpen(true)}
               disabled={!transcript.trim()}
               style={{ padding: "0.375rem 0.75rem", fontSize: "0.875rem" }}

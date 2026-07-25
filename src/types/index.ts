@@ -98,3 +98,33 @@ export interface AdminNoteItem {
   ownerUsername: string;
   ownerEmail: string;
 }
+
+export interface FeedbackItem {
+  id: string;
+  userId?: string;
+  username: string;
+  userEmail: string;
+  type: "REVIEW" | "COMPLAINT" | "FEATURE_REQUEST";
+  rating: number;
+  subject: string;
+  message: string;
+  status: "NEW" | "REVIEWED" | "RESOLVED";
+  createdAt: string;
+}
+
+export interface FeedbackStats {
+  totalFeedback: number;
+  totalReviews: number;
+  totalComplaints: number;
+  pendingAction: number;
+  averageRating: number;
+}
+
+export interface CreateFeedbackPayload {
+  type: "REVIEW" | "COMPLAINT" | "FEATURE_REQUEST";
+  rating?: number;
+  subject: string;
+  message: string;
+  guestName?: string;
+  guestEmail?: string;
+}

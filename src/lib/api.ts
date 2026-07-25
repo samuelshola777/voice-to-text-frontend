@@ -204,6 +204,37 @@ export const api = {
   adminGetNotes() {
     return request<import("@/src/types").AdminNoteItem[]>("/admin/notes");
   },
+
+  submitFeedback(payload: import("@/src/types").CreateFeedbackPayload, token?: string | null) {
+    return request<import("@/src/types").FeedbackItem>(
+      "/feedback",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      token ?? undefined,
+    );
+  },
+
+  adminGetFeedback(page = 0, size = 50) {
+    return request<import("@/src/types").PageResponse<import("@/src/types").FeedbackItem>>(
+      `/admin/feedback?page=${page}&size=${size}`,
+    );
+  },
+
+  adminUpdateFeedbackStatus(id: string, status: "REVIEWED" | "RESOLVED" | "NEW") {
+    return request<import("@/src/types").FeedbackItem>(
+      `/admin/feedback/${encodeURIComponent(id)}/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      },
+    );
+  },
+
+  adminGetFeedbackStats() {
+    return request<import("@/src/types").FeedbackStats>("/admin/feedback/stats");
+  },
 };
 
 export function getErrorMessage(error: unknown): string {

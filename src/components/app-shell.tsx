@@ -7,13 +7,16 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
+  MessageSquare,
   Mic,
   ShieldAlert,
   UserPlus,
 } from "lucide-react";
+import { useState } from "react";
 import { Brand } from "@/src/components/brand";
 import { ServiceStatus } from "@/src/components/service-status";
 import { ThemeToggle } from "@/src/components/theme-toggle";
+import { FeedbackModal } from "@/src/components/feedback-modal";
 import { useAuth } from "@/src/components/auth-provider";
 import type { ReactNode } from "react";
 
@@ -27,6 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, isAuthenticated, logout } = useAuth();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   function isActive(href: string, exact: boolean) {
     return exact ? pathname === href : pathname.startsWith(href);
@@ -67,6 +71,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>{label}</span>
             </Link>
           ))}
+          <button
+            type="button"
+            className="sidebar-link"
+            onClick={() => setFeedbackOpen(true)}
+            style={{ marginTop: "0.5rem" }}
+          >
+            <MessageSquare aria-hidden="true" />
+            <span>Feedback & Complaints</span>
+          </button>
         </nav>
         {isAuthenticated ? (
           <button type="button" className="sidebar-link logout-link" onClick={handleLogout}>
@@ -129,6 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           )}
         </nav>
+        <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       </div>
     </div>
   );
